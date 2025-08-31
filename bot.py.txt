@@ -1,0 +1,89 @@
+import discord
+from discord.ext import commands, tasks
+from discord import app_commands
+
+# -------------------------
+# CONFIG
+# -------------------------
+TOKEN = "YOUR_BOT_TOKEN"  # <-- replace with your bot token
+GUILD_ID = 763792721025433671
+MEME_CHANNEL_ID = 1264597434042941470
+
+# Allowed users
+ALLOWED_USERS = [
+    988658460117839912,
+    1200381740888375297,
+    763790894830452807
+]
+
+intents = discord.Intents.default()
+intents.message_content = True
+intents.guilds = True
+intents.messages = True
+intents.reactions = True
+
+bot = commands.Bot(command_prefix="!", intents=intents)
+
+# -------------------------
+# BOT READY
+# -------------------------
+@bot.event
+async def on_ready():
+    print(f"✅ Logged in as {bot.user}")
+    guild = discord.Object(id=GUILD_ID)
+    try:
+        bot.tree.clear_commands(guild=guild)
+        await bot.tree.sync(guild=guild)
+        print("✅ Slash commands synced")
+    except Exception as e:
+        print(f"❌ Sync failed: {e}")
+
+# -------------------------
+# MEME COMMAND
+# -------------------------
+@bot.tree.command(name="memes", description="Upload a meme to the meme channel")
+@app_commands.describe(attachment="Upload your meme image")
+async def memes(interaction: discord.Interaction, attachment: discord.Attachment):
+    if interaction.user.id not in ALLOWED_USERS:
+        await interaction.response.send_message("❌ You are not allowed to upload memes.", ephemeral=True)
+        return
+
+    channel = bot.get_channel(MEME_CHANNEL_ID)
+    if not channel:
+        await interaction.response.send_message("❌ Meme channel not found.", ephemeral=True)
+        return
+
+    # Send meme in channel
+    msg = await channel.send(
+        f"😂 Meme uploaded by {interaction.user.mention}",
+        file=await attachment.to_file()
+    )
+
+    # React with laugh
+    await msg.add_reaction("😂")
+
+    await interaction.response.send_message("✅ Meme uploaded successfully!", ephemeral=True)
+
+# -------------------------
+# AUTO REACTION TO ANY IMAGE
+# -------------------------
+@bot.event
+async def on_message(message):
+    if message.author.bot:
+        return
+
+    # If user sends an image in server, bot reacts ✅
+    if message.attachments:
+        for attachment in message.attachments:
+            if any(attachment.filename.lower().endswith(ext) for ext in ["png", "jpg", "jpeg", "gif", "webp"]):
+                try:
+                    await message.add_reaction("✅")
+                except:
+                    pass
+
+    await bot.process_commands(message)
+
+# -------------------------
+# RUN BOT
+# -------------------------
+bot.run(TOKEN)
